@@ -1,0 +1,25 @@
+version: 2
+
+# Keep base images (docker-compose.yml + caddy/Dockerfile) and GitHub Actions
+# pinned-but-current. Weekly PRs so CVE-relevant bumps surface without noise.
+updates:
+  # docker-compose.yml service image tags (mariadb, postgres, redis, etc.).
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # caddy/Dockerfile base image (caddy:*-builder + caddy:*-alpine).
+  - package-ecosystem: "docker"
+    directory: "/caddy"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # Pinned actions in .github/workflows/*.yml.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

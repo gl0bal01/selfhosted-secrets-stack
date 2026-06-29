@@ -1,0 +1,29 @@
+# =============================================================================
+# gitleaks configuration — extends the bundled default rules and adds a TIGHT
+# allowlist for this repo's well-known placeholder/example values only.
+#
+# IMPORTANT: this NEVER allowlists the real .env (it is git-ignored anyway).
+# Only .env.example placeholders and documented example tokens are excused.
+# =============================================================================
+title = "secrets-stack gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Repo-specific false positives: example/placeholder values only."
+
+# Files that contain ONLY placeholders. NOT docs/README — those are scanned in
+# full so a real secret pasted into documentation is still caught.
+paths = [
+  '''\.env\.example$''',
+  '''\.gitleaks\.toml$''',
+]
+
+# Example/placeholder tokens. Anchored so they excuse ONLY the exact placeholder
+# value, never a real secret that merely contains the substring "example".
+# age recipients are PUBLIC keys (not secret) but match secret heuristics.
+regexes = [
+  '''age1[0-9a-z]{20,}''',
+  '''^example[0-9a-z-]*$''',
+]

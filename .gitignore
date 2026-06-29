@@ -1,0 +1,35 @@
+# --- Secrets & environment ---------------------------------------------------
+.env
+*.env
+!.env.example
+
+# --- Backups & dumps ---------------------------------------------------------
+backups/
+*.sql
+*.tar.gz
+*.age
+
+# --- Keys / crypto material --------------------------------------------------
+*.asc
+*.key
+*.gpg
+gpg/
+jwt/
+passbolt-gpg/
+passbolt-jwt/
+age-identity*
+*-age.key
+
+# --- Caddy runtime state -----------------------------------------------------
+caddy/data/
+caddy/config/
+
+# --- Agent / tooling runtime state -------------------------------------------
+.omc/
+.codegraph
+
+# --- OS / editor noise -------------------------------------------------------
+.DS_Store
+*.swp
+.vscode/
+.idea/

@@ -1,0 +1,56 @@
+# =============================================================================
+# Caddyfile — two private vhosts, TLS via ACME DNS-01 (no inbound port needed).
+# Domains and the DNS token are injected from the environment (docker-compose).
+# =============================================================================
+
+{
+	# Account email for the ACME CA (Let's Encrypt).
+	email {$ACME_EMAIL}
+
+	# While testing, uncomment to use Let's Encrypt staging and avoid hitting
+	# production rate limits (staging certs are NOT browser-trusted):
+	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+}
+
+# Reusable hardened security headers.
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Hide upstream/proxy implementation details.
+		-Server
+		-X-Powered-By
+	}
+}
+
+# --- Passbolt -----------------------------------------------------------------
+{$PASSBOLT_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+
+	tls {
+		# IMPORTANT: the directive name after `dns` must match the provider
+		# plugin compiled into caddy/Dockerfile (default: cloudflare).
+		dns cloudflare {env.DNS_API_TOKEN}
+		resolvers 1.1.1.1 8.8.8.8
+	}
+
+	# Passbolt serves plain HTTP on :80; Caddy terminates TLS and forwards
+	# X-Forwarded-Proto=https so Passbolt's gpgauth works correctly.
+	reverse_proxy passbolt:80
+}
+
+# --- Infisical ----------------------------------------------------------------
+{$INFISICAL_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+
+	tls {
+		dns cloudflare {env.DNS_API_TOKEN}
+		resolvers 1.1.1.1 8.8.8.8
+	}
+
+	reverse_proxy infisical:8080
+}

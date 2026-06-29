@@ -1,0 +1,33 @@
+# Keep any Docker build context lean and secret-free. The caddy build context
+# is ./caddy (see caddy/.dockerignore), but this guards the repo root should a
+# build ever run from here. NEVER ship secrets, backups, or VCS metadata.
+.git
+.gitignore
+.github
+.omc
+.codegraph
+
+# Secrets / crypto material
+.env
+*.env
+!.env.example
+*.key
+*.asc
+*.gpg
+*-age.key
+age-identity*
+
+# Backups / dumps
+backups/
+*.sql
+*.tar.gz
+*.age
+
+# Docs / noise not needed in any image
+docs/
+*.md
+.editorconfig
+.pre-commit-config.yaml
+.gitleaks.toml
+.yamllint
+LICENSE

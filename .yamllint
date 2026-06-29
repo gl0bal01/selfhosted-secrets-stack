@@ -1,0 +1,16 @@
+# Relaxed yamllint config: this repo favours readable, commented YAML over
+# strict column limits. Real problems (syntax, duplicate keys) still fail.
+extends: default
+
+rules:
+  line-length: disable
+  document-start: disable
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+  truthy:
+    check-keys: false
+  braces:
+    max-spaces-inside: 1
+  brackets:
+    max-spaces-inside: 1

@@ -1,0 +1,5 @@
+# caddy/ build context. Only the Dockerfile is needed at build time (the
+# Caddyfile is bind-mounted at runtime), so exclude runtime state + docs.
+data/
+config/
+*.md
