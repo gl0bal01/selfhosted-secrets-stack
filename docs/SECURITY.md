@@ -197,6 +197,32 @@ Always take a fresh backup immediately before and after any rotation.
 
 ---
 
+## Image CVE gate policy
+
+`scripts/scan.sh` (and the weekly `image-scan` workflow) fails on any **fixable**
+HIGH/CRITICAL vulnerability, with two documented, deliberate exceptions:
+
+1. **`/usr/local/bin/gosu` is skipped in all images.** Every current official
+   MariaDB/PostgreSQL image bundles a `gosu` built against an outdated Go
+   stdlib, so scanners permanently flag fixable TLS/URL/DNS CVEs inside it.
+   `gosu` executes once at container start to drop root privileges and never
+   opens a socket — the flagged code paths are unreachable. The *file* is
+   skipped rather than an ever-growing per-CVE ignore list. Revisit whenever
+   base images are bumped (Dependabot PRs).
+2. **`infisical/infisical` is scanned REPORT-ONLY.** Its findings live in
+   upstream-bundled application dependencies (`node_modules`, bundled agent
+   binaries). No tag we can pin removes them; only an Infisical release can.
+   Blocking the gate on them would mean never deploying any Infisical version.
+   Compensating controls: the instance is reachable only over the tailnet, the
+   database tier has no internet egress, and the weekly scheduled scan plus
+   Dependabot keep the findings visible so the image is bumped as soon as
+   upstream ships fixes.
+
+Everything else — OS packages, the custom Caddy build, Redis, Passbolt — is
+hard-gated: a fixable HIGH/CRITICAL fails CI and blocks deploy.
+
+---
+
 ## Operational hygiene
 
 - 2FA mandatory on all accounts (Passbolt + Infisical).

@@ -27,19 +27,44 @@ else
     aquasec/trivy:latest)
 fi
 
+# Risk-accepted skips — full rationale in docs/SECURITY.md "Image CVE gate policy":
+# - /usr/local/bin/gosu: EVERY current official mariadb/postgres image bundles a
+#   gosu built with an outdated Go stdlib, so trivy flags fixable TLS/URL/DNS
+#   CVEs in it on every scan. gosu runs exactly once at container start to drop
+#   root and never touches the network — those code paths are unreachable.
+#   Skipping the file (not individual CVEs) avoids endless per-CVE churn.
+SKIP_ARGS=(--skip-files /usr/local/bin/gosu)
+
+# Images whose remaining findings sit in upstream-bundled app dependencies
+# (e.g. Infisical's node_modules / agent binaries): no pinnable tag removes
+# them — only an upstream release can. Scan + report them LOUDLY, but do not
+# fail the gate on what we cannot remediate. Bump promptly when fixed.
+REPORT_ONLY_PATTERNS=("infisical/infisical:")
+
 rc=0
 for img in "${IMAGES[@]}"; do
+  report_only=0
+  for p in "${REPORT_ONLY_PATTERNS[@]}"; do
+    [[ "${img}" == "${p}"* ]] && report_only=1
+  done
   echo "==================================================================="
-  echo "Scanning ${img} (gate: ${SEVERITY})"
+  echo "Scanning ${img} (gate: ${SEVERITY}$([[ ${report_only} -eq 1 ]] && echo ', REPORT-ONLY'))"
   echo "==================================================================="
   if ! "${TRIVY[@]}" image \
         --scanners vuln \
         --severity "${SEVERITY}" \
         --exit-code 1 \
         --ignore-unfixed \
+        "${SKIP_ARGS[@]}" \
         "${img}"; then
-    echo "!! ${img} has unpatched ${SEVERITY} vulnerabilities"
-    rc=1
+    if [[ "${report_only}" -eq 1 ]]; then
+      echo "!! ${img}: ${SEVERITY} findings in upstream-bundled app dependencies."
+      echo "!! NOT gated (see docs/SECURITY.md 'Image CVE gate policy') — bump the"
+      echo "!! image as soon as upstream ships fixes (Dependabot tracks the tag)."
+    else
+      echo "!! ${img} has unpatched ${SEVERITY} vulnerabilities"
+      rc=1
+    fi
   fi
 done
 

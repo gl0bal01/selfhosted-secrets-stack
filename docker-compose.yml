@@ -81,7 +81,7 @@ services:
   # Passbolt database (MariaDB LTS).
   # ---------------------------------------------------------------------------
   passbolt-db:
-    image: mariadb:11.8.8@sha256:be1ef4fe5f14589325c08a41c76334097ce66c86264b75e1d28342c742782a61
+    image: mariadb:11.8.8@sha256:efb4959ef2c835cd735dbc388eb9ad6aab0c78dd64febcd51bc17481111890c4
     container_name: passbolt-db
     restart: unless-stopped
     # See the note on cap_drop/read_only below: omitted on stateful
@@ -111,7 +111,7 @@ services:
   # because APP_FULL_BASE_URL is https. Public registration disabled.
   # ---------------------------------------------------------------------------
   passbolt:
-    image: passbolt/passbolt:5.13.0-1-ce@sha256:4b0d76c786bfca78b0362b7a24f1f6d55cb25c0333bd9beffd52ab3b5b829d37
+    image: passbolt/passbolt:5.13.0-1-ce@sha256:af3a620902a098cfd7d6eda987c6ba835422ed2f1c14f92174282255871fa44d
     container_name: passbolt
     restart: unless-stopped
     security_opt:
@@ -216,7 +216,7 @@ services:
   # Infisical application. Listens on :8080; runs DB migrations on startup.
   # ---------------------------------------------------------------------------
   infisical:
-    image: infisical/infisical:v0.161.9@sha256:b5ddce7187196a27a2cea43f92581da98de08246f5be29f0a071c3f29bf269b1
+    image: infisical/infisical:v0.161.12@sha256:7ca5f0a7b96c271488df6afc83d1111212e64d02e80cd227e14ad7460ea50ed2
     container_name: infisical
     restart: unless-stopped
     security_opt:
