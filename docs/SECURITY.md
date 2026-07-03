@@ -21,10 +21,10 @@ recovery.
 
 | Threat                                   | Mitigation                                                                 |
 | ---------------------------------------- | -------------------------------------------------------------------------- |
-| Internet attacker / port scan            | No public ports. Inbound only on `tailscale0` (ufw). Services bound to TS IP. |
+| Internet attacker / port scan            | No public ports. Services bound to TS IP + `DOCKER-USER` tailnet-only rules (plain ufw does NOT cover Docker-published ports). |
 | Compromised tailnet device               | Tailscale ACL restricts which devices reach which service (below).         |
 | Stolen backup archive (NAS/Proton)       | Archives are `age`-encrypted before leaving disk; key is offline.          |
-| Stolen/seized disk or VPS volume snapshot | DB creds + master key in `.env` (600). Consider full-disk encryption (LUKS). |
+| Stolen/seized disk or VPS volume snapshot | DB creds + master key sit in `.env` (600) in PLAINTEXT, and `shred` gives no real guarantee on journaled/SSD/COW storage — full-disk encryption (LUKS) is the only effective control here; treat it as required for this threat. |
 | SSH brute force                          | Key-only auth, no root, fail2ban, reachable only over the tailnet.         |
 | Lost Passbolt server key                 | Backed up (GPG/JWT) and restored *before* app start (see RESTORE.md).      |
 | Lost Infisical master key                | `.env` backed up offline; key is **never** rotated.                        |
@@ -35,10 +35,20 @@ recovery.
 ## Network exposure
 
 - **Preferred:** set `CADDY_BIND_IP` to the host's Tailscale IP (`100.x.y.z`) so
-  Caddy publishes ports **only** on the tailnet interface.
-- **Defense in depth:** run `sudo ./scripts/harden.sh` to enable ufw with
-  `allow in on tailscale0` and default-deny everything else, plus fail2ban and
-  SSH hardening. Use both.
+  Caddy publishes ports **only** on the tailnet interface. This is the primary
+  control; everything below is defense in depth.
+- **Docker bypasses ufw — this matters.** Docker publishes container ports via
+  DNAT in the `FORWARD` path, which is evaluated *before* ufw's chains. A port
+  published on `0.0.0.0` is reachable on **every interface even with
+  `ufw default deny incoming` active**. The only chain Docker guarantees to
+  honor is `DOCKER-USER`; `harden.sh` therefore appends tailnet-only rules to
+  `/etc/ufw/after.rules` (allow `tailscale0` + container-originated traffic,
+  drop all other NEW forwarded connections). Verify with
+  `sudo iptables -S DOCKER-USER`.
+- **Defense in depth:** run `sudo ./scripts/harden.sh` to enable ufw
+  (`allow in on tailscale0`, default-deny — protects host services like SSH),
+  install the `DOCKER-USER` rules above, plus fail2ban and SSH hardening.
+  Use both this and `CADDY_BIND_IP`.
 - **Network segmentation (Compose):** services are split across two Docker
   networks — `secrets_proxy` (Caddy + the two apps, internet-capable for ACME and
   SMTP) and `secrets_data` (MariaDB, PostgreSQL, Redis), the latter marked
@@ -49,10 +59,13 @@ recovery.
   not an absolute wall — an attacker with the Docker socket can still
   `docker network connect`; pair it with Redis auth and no published DB ports.)
 - **VPS caveat:** a VPS has a public interface, so both of the above are
-  **mandatory** — `CADDY_BIND_IP` keeps the services off the public NIC, and
-  `harden.sh`'s `ufw default-deny except tailscale0` rule blocks the public NIC
-  outright (including public-IP SSH, forcing SSH over Tailscale). On a home Pi
-  behind NAT the same steps are defense-in-depth rather than load-bearing.
+  **mandatory** — `CADDY_BIND_IP` keeps the services off the public NIC, the
+  `DOCKER-USER` rules block published ports on it at the Docker layer, and
+  `harden.sh`'s `ufw default-deny except tailscale0` blocks host services
+  (including public-IP SSH, forcing SSH over Tailscale). Remember that ufw
+  alone protects only host-level services, never Docker-published ports. On a
+  home Pi behind NAT the same steps are defense-in-depth rather than
+  load-bearing.
 - **ufw scope trade-off:** `harden.sh` runs `ufw allow in on tailscale0`, which
   permits **all** inbound ports on the tailnet interface (not just 22/80/443).
   This is intentional ops flexibility, but it means any future `docker run -p
@@ -188,6 +201,9 @@ Always take a fresh backup immediately before and after any rotation.
 
 - 2FA mandatory on all accounts (Passbolt + Infisical).
 - `PASSBOLT_REGISTRATION_PUBLIC=false` — invite-only.
+- Infisical signup disabled via **Server Admin Console → "Allow Signup" off**
+  (no env var exists for this; it is a UI/DB setting — verify after deploy by
+  attempting a signup from a tailnet device).
 - Dedicated host; never co-host public SaaS.
 - Keep image tags pinned; review upstream advisories before bumping.
 - Test a full restore (RESTORE.md) at least once, and after major upgrades.

@@ -92,8 +92,9 @@ for svc in passbolt-db infisical-db; do
 done
 
 echo "[4/8] Importing Passbolt MariaDB dump ..."
-# Password via env (MARIADB_PWD), not argv — symmetric with backup.sh.
-${DC} exec -T -e MARIADB_PWD="${PASSBOLT_DB_PASSWORD}" passbolt-db \
+# Password via env (MYSQL_PWD — the only password env var the MariaDB client
+# reads; MARIADB_PWD does NOT exist), not argv, so it never shows in `ps`.
+${DC} exec -T -e MYSQL_PWD="${PASSBOLT_DB_PASSWORD}" passbolt-db \
   mariadb -u passbolt passbolt < "${WORK}/passbolt.sql"
 
 echo "[5/8] Importing Infisical PostgreSQL dump ..."
@@ -111,7 +112,13 @@ ${DC} create passbolt
 # project prefix (which preserves hyphens, e.g. selfhosted-secrets-stack_...).
 # Anchor to THIS compose project's prefix so we never match another project's
 # same-suffixed volume on a shared host.
-PROJECT="${COMPOSE_PROJECT_NAME:-$(basename "${PROJECT_DIR}")}"
+# Precedence mirrors docker compose itself: process env > .env > directory
+# name; then normalize exactly the way compose-go does (lowercase, REMOVE
+# chars outside [a-z0-9_-], trim leading non-alphanumerics).
+PROJECT="${COMPOSE_PROJECT_NAME:-$(get_env COMPOSE_PROJECT_NAME)}"
+[[ -n "${PROJECT}" ]] || PROJECT="$(basename "${PROJECT_DIR}")"
+PROJECT="$(printf '%s' "${PROJECT}" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9_-]//g' -e 's/^[^a-z0-9]*//')"
+[[ -n "${PROJECT}" ]] || { echo "ERROR: could not derive compose project name." >&2; exit 1; }
 detect_volume() {
   local suffix="$1"
   docker volume ls --format '{{.Name}}' | grep -E "^${PROJECT}_${suffix}\$" | head -n1

@@ -69,6 +69,52 @@ else
 fi
 ufw status verbose || true
 
+# --- 1b. DOCKER-USER rules (Docker BYPASSES ufw for published ports) ----------
+# Docker publishes ports via DNAT + its own FORWARD-chain rules, which are
+# evaluated BEFORE ufw's chains. `ufw default deny incoming` therefore does NOT
+# block compose `ports:` — with CADDY_BIND_IP=0.0.0.0 they are reachable on
+# every interface regardless of ufw. The only chain Docker guarantees to honor
+# is DOCKER-USER, so we install tailnet-only rules there, persisted through
+# /etc/ufw/after.rules (survives `ufw reload` and reboots).
+# NOTE: if this host also routes non-Docker traffic (e.g. LAN router), audit
+# the final DROP — it applies to all NEW forwarded flows not matched above.
+echo "== DOCKER-USER (Docker-published ports bypass ufw) =="
+AFTER_RULES="/etc/ufw/after.rules"
+MARKER_BEGIN="# BEGIN secrets-stack DOCKER-USER"
+if [[ -f "${AFTER_RULES}" ]]; then
+  if grep -qF "${MARKER_BEGIN}" "${AFTER_RULES}"; then
+    echo "DOCKER-USER rules already present in ${AFTER_RULES}"
+  else
+    cp -a "${AFTER_RULES}" "${AFTER_RULES}.bak-secrets-stack"
+    cat >> "${AFTER_RULES}" <<EOF
+${MARKER_BEGIN}
+*filter
+:DOCKER-USER - [0:0]
+# Replies to container-initiated egress (ACME, SMTP, image pulls ...).
+-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+# Tailnet traffic may reach published ports.
+-A DOCKER-USER -i ${TS_IFACE} -j RETURN
+# Traffic originating from Docker bridges (container egress, inter-container).
+-A DOCKER-USER -i br-+ -j RETURN
+-A DOCKER-USER -i docker0 -j RETURN
+# Everything else (public NIC, LAN) must NOT reach published container ports.
+-A DOCKER-USER -m conntrack --ctstate NEW -j DROP
+COMMIT
+# END secrets-stack DOCKER-USER
+EOF
+    echo "Appended DOCKER-USER rules to ${AFTER_RULES} (backup: ${AFTER_RULES}.bak-secrets-stack)"
+    if ufw status | grep -q "Status: active"; then
+      ufw reload
+      echo "ufw reloaded — DOCKER-USER rules are live:"
+      iptables -S DOCKER-USER 2>/dev/null || true
+    else
+      echo "ufw not active yet; rules load when ufw is enabled."
+    fi
+  fi
+else
+  echo "WARN: ${AFTER_RULES} not found — is ufw installed? Skipping DOCKER-USER rules." >&2
+fi
+
 # --- 2. fail2ban -------------------------------------------------------------
 echo "== fail2ban =="
 if ! command -v fail2ban-server >/dev/null 2>&1; then

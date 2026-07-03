@@ -41,6 +41,18 @@ secrets-force: ## DANGER: regenerate .env, rotating ALL secrets (data loss risk)
 .PHONY: config
 config: ## Validate docker-compose + .env interpolation
 	$(COMPOSE) config -q && echo "compose config VALID"
+	@# The Caddyfile `dns <provider>` directive must match the plugin compiled
+	@# in via CADDY_DNS_PROVIDER — a mismatch only surfaces at cert-issuance time.
+	@provider="$$(grep -E '^CADDY_DNS_PROVIDER=' .env 2>/dev/null | tail -n1 | cut -d= -f2-)"; \
+	provider="$${provider:-github.com/caddy-dns/cloudflare}"; \
+	want="$${provider##*/}"; \
+	if grep -Eq "^[[:space:]]*dns[[:space:]]+$$want([[:space:]]|$$)" caddy/Caddyfile; then \
+	  echo "caddy DNS provider OK: $$want"; \
+	else \
+	  echo "ERROR: caddy/Caddyfile 'dns' directive does not match CADDY_DNS_PROVIDER ($$provider)."; \
+	  echo "       Update the 'dns <provider>' lines in caddy/Caddyfile to 'dns $$want'."; \
+	  exit 1; \
+	fi
 
 # --- Phase 1: host hardening -------------------------------------------------
 .PHONY: harden
@@ -98,11 +110,18 @@ restore: ## Restore from a backup: make restore FILE=path.age [IDENTITY=key]
 
 .PHONY: timer-install
 timer-install: ## Install + enable the daily backup systemd timer (sudo)
-	sudo cp systemd/secrets-backup.service systemd/secrets-backup.timer \
-	  systemd/secrets-backup-failure.service /etc/systemd/system/
+	@# Template User= and the repo path into the units so they match THIS
+	@# deployment instead of the /home/pi defaults baked into the files.
+	@u="$$(id -un)"; d="$(CURDIR)"; \
+	for f in secrets-backup.service secrets-backup-failure.service; do \
+	  sed -e "s|^User=.*|User=$$u|" \
+	      -e "s|/home/pi/selfhosted-secrets-stack|$$d|g" \
+	      "systemd/$$f" | sudo tee "/etc/systemd/system/$$f" >/dev/null; \
+	done
+	sudo cp systemd/secrets-backup.timer /etc/systemd/system/
 	sudo systemctl daemon-reload
 	sudo systemctl enable --now secrets-backup.timer
-	@echo "Edit User=/WorkingDirectory= in the unit if your install path differs."
+	@echo "Installed for user $$(id -un), project $(CURDIR)."
 
 # --- Phase 6: security scan --------------------------------------------------
 .PHONY: scan

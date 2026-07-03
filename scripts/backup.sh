@@ -98,7 +98,7 @@ on_exit() {
 trap on_exit EXIT
 
 echo "[1/6] Dumping Passbolt MariaDB ..."
-${DC} exec -T -e MARIADB_PWD="${PASSBOLT_DB_PASSWORD}" passbolt-db \
+${DC} exec -T -e MYSQL_PWD="${PASSBOLT_DB_PASSWORD}" passbolt-db \
   mariadb-dump --single-transaction --quick \
   -u passbolt passbolt > "${STAGE}/passbolt.sql"
 
@@ -177,7 +177,13 @@ shred -u -z "${ARCHIVE_PLAIN}"
 echo "[6/6] Replicating encrypted backup off-box ..."
 # A configured target that fails to receive the backup is a hard error: an
 # offsite-DR backup that never left the host must not look successful.
+# No target configured at all is allowed (bootstrap) but warned about loudly.
 REPL_FAILED=0
+if [[ -z "${SYNOLOGY_DEST}" && -z "${PROTON_RCLONE_REMOTE}" ]]; then
+  echo "WARN: no off-box replication target configured (SYNOLOGY_DEST /" >&2
+  echo "      PROTON_RCLONE_REMOTE both empty). Backup stays on this host ONLY" >&2
+  echo "      — that is not disaster recovery. Configure at least one target." >&2
+fi
 # Synology (rsync over SSH). Configure SYNOLOGY_DEST + SSH keys first.
 if [[ -n "${SYNOLOGY_DEST}" ]]; then
   if command -v rsync >/dev/null 2>&1; then

@@ -35,8 +35,9 @@ linted in CI.
 
 - **Private by construction.** Services bind to the Tailscale interface; only
   enrolled devices can reach them. On a VPS, `CADDY_BIND_IP` + `harden.sh`
-  (`ufw default-deny` except `tailscale0`) enforce this on the public NIC and push
-  SSH onto the tailnet too.
+  enforce this on the public NIC and push SSH onto the tailnet too. Note that
+  Docker-published ports bypass ufw entirely, so `harden.sh` also installs
+  `DOCKER-USER` firewall rules — plain `ufw default-deny` is not enough.
 - **DNS‑01, not `*.ts.net`.** MagicDNS grants a node exactly one FQDN, so
   sub‑subdomains get no certificate. Caddy instead proves domain control via a DNS
   TXT record against **your own domain** — any subdomain, publicly‑trusted certs, no

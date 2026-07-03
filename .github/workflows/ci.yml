@@ -3,7 +3,7 @@ name: ci
 # Lint shell, compose, Dockerfile, and YAML; scan for committed secrets.
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
   workflow_dispatch:
 

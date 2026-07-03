@@ -49,6 +49,9 @@ Then in the **Tailscale admin console**:
 
 **Verify:**
 - [ ] `sudo ufw status` shows inbound allowed **only on `tailscale0`**.
+- [ ] `sudo iptables -S DOCKER-USER` shows the secrets-stack rules (tailnet
+      RETURN + final NEW DROP) — Docker-published ports bypass ufw, so this
+      chain is what actually blocks them off-tailnet.
 - [ ] `sudo fail2ban-client status sshd` is active.
 - [ ] From a device NOT on the tailnet: SSH and app ports are unreachable.
 - [ ] From a tailnet device: you can still reach the host.
@@ -112,8 +115,12 @@ docker compose exec -T passbolt su -m -s /bin/sh www-data -c \
 ```
 
 - [ ] Complete Passbolt setup via the emailed link → **confirms SMTP works**.
-- [ ] Infisical: create the first admin in the web UI. `ALLOW_SIGNUP=false` means public
-      signup is locked; invite the other 2 teammates.
+- [ ] Infisical: create the first admin in the web UI — the first account becomes
+      the **server admin**.
+- [ ] Infisical: **immediately disable public signup** — Server Admin Console →
+      turn off "Allow Signup". There is NO env var for this (`ALLOW_SIGNUP` is
+      not a real Infisical setting); until you flip it, anyone who can reach the
+      instance can self-register. Then invite the other 2 teammates.
 - [ ] Enable **2FA** on all accounts in both apps.
 
 **Verify:**
