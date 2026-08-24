@@ -32,12 +32,21 @@ identity** that decrypts the archive.
 
 ## Prerequisites on the recovery host
 
+The automated restore is deliberately **fresh-host only**. It refuses to run if
+this Compose project already has containers, because importing into populated
+databases (or while an application is still writing) can create an inconsistent
+hybrid rather than a restore. To replace an existing deployment, take a final
+backup, verify it, then explicitly remove that project's containers and volumes
+with `docker compose down -v` before continuing. This command permanently
+deletes the current local data.
+
 ```bash
-# Docker + compose, Tailscale, age
+# Docker + compose, Tailscale, age, Python 3
 curl -fsSL https://get.docker.com | sh
 sudo usermod -aG docker "$USER"
 curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up
 sudo apt install -y age
+sudo apt install -y python3
 
 # Get this repo
 git clone https://github.com/gl0bal01/selfhosted-secrets-stack.git
@@ -46,6 +55,11 @@ cd selfhosted-secrets-stack
 # Make the age private identity available (e.g. from offline media)
 #   -> referenced as AGE_IDENTITY_FILE
 ```
+
+If a `.env` already exists, the automated restore requires it to be byte-for-byte
+identical to the copy inside the backup. This prevents a database from being
+paired with the wrong Infisical master key or database passwords. Move a stale
+or bootstrap `.env` aside and retry so the backed-up configuration is restored.
 
 ---
 
