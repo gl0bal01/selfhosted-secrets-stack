@@ -8,7 +8,7 @@
 # we restore GPG/JWT keys and import the databases BEFORE the apps ever start.
 #
 # Prerequisites already in place on the new host:
-#   - docker + compose, age
+#   - docker + compose, age, python3
 #   - this repo checked out (docker-compose.yml, caddy/)
 #   - the age PRIVATE identity available at AGE_IDENTITY_FILE
 #
@@ -47,10 +47,31 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "${IDENTITY}" && -f "${IDENTITY}" ]] || { echo "ERROR: age identity file not found (--identity or AGE_IDENTITY_FILE)." >&2; exit 1; }
 
-for bin in docker age tar; do
+for bin in docker age python3; do
   command -v "${bin}" >/dev/null 2>&1 || { echo "ERROR: '${bin}' not found." >&2; exit 1; }
 done
 DC="docker compose"
+
+# Derive the Compose project name the same way compose-go does. It is also used
+# below to resolve named volumes without ever selecting another project's data.
+PROJECT="${COMPOSE_PROJECT_NAME:-$(get_env COMPOSE_PROJECT_NAME)}"
+[[ -n "${PROJECT}" ]] || PROJECT="$(basename "${PROJECT_DIR}")"
+PROJECT="$(printf '%s' "${PROJECT}" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9_-]//g' -e 's/^[^a-z0-9]*//')"
+[[ -n "${PROJECT}" ]] || { echo "ERROR: could not derive compose project name." >&2; exit 1; }
+
+# This is intentionally a fresh-host restore, not an in-place database merge.
+# Starting only the databases does NOT stop already-running application
+# containers, and importing into populated databases can produce a partial,
+# corrupt restore. Refuse before decrypting any secrets or changing state.
+EXISTING_CONTAINERS="$(${DC} ps -aq 2>/dev/null)"
+EXISTING_VOLUMES="$(docker volume ls -q \
+  --filter "label=com.docker.compose.project=${PROJECT}" 2>/dev/null)"
+if [[ -n "${EXISTING_CONTAINERS}" || -n "${EXISTING_VOLUMES}" ]]; then
+  echo "ERROR: this Compose project already has containers or data volumes." >&2
+  echo "       Restore requires a clean target. Back up the current deployment," >&2
+  echo "       then run 'docker compose down -v' (DELETES DATA) and retry." >&2
+  exit 1
+fi
 
 WORK="$(mktemp -d "${PROJECT_DIR}/restore-XXXXXX")"
 cleanup() {
@@ -59,13 +80,69 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "[1/8] Decrypting and extracting backup ..."
-age -d -i "${IDENTITY}" "${ARCHIVE_ENC}" | tar -xzf - -C "${WORK}"
+echo "[1/8] Decrypting and safely extracting backup ..."
+PLAIN_ARCHIVE="${WORK}/backup.tar.gz"
+age -d -i "${IDENTITY}" -o "${PLAIN_ARCHIVE}" "${ARCHIVE_ENC}"
+
+# Do not pass a privileged, attacker-controlled archive directly to `tar`.
+# Reject links, devices, traversal, duplicate names, oversized members and
+# unexpected top-level content before extracting. Although age authenticates
+# ciphertext, anyone holding a recipient identity can create a valid archive.
+python3 - "${PLAIN_ARCHIVE}" "${WORK}" <<'PY'
+import os
+import sys
+import tarfile
+
+archive, destination = sys.argv[1:]
+allowed_roots = {
+    "passbolt.sql", "infisical.sql", "passbolt-gpg", "passbolt-jwt",
+    "secrets-stack.env", "docker-compose.yml", "caddy",
+}
+required = {
+    "passbolt.sql", "infisical.sql", "secrets-stack.env",
+    "passbolt-gpg", "passbolt-jwt",
+}
+seen = set()
+total = 0
+limit = 20 * 1024 * 1024 * 1024  # guard against accidental/decompression bombs
+
+with tarfile.open(archive, "r:gz") as bundle:
+    members = bundle.getmembers()
+    for member in members:
+        name = member.name.removeprefix("./").rstrip("/")
+        parts = name.split("/") if name else []
+        if (not parts or os.path.isabs(member.name) or ".." in parts
+                or "\\" in member.name or parts[0] not in allowed_roots):
+            raise SystemExit(f"ERROR: unsafe/unexpected archive member: {member.name!r}")
+        if name in seen:
+            raise SystemExit(f"ERROR: duplicate archive member: {member.name!r}")
+        seen.add(name)
+        if not (member.isfile() or member.isdir()):
+            raise SystemExit(f"ERROR: links/devices are forbidden: {member.name!r}")
+        total += member.size
+        if member.size > limit or total > limit:
+            raise SystemExit("ERROR: archive expands beyond the 20 GiB safety limit")
+    missing = [item for item in required if not any(
+        name == item or name.startswith(item + "/") for name in seen
+    )]
+    if missing:
+        raise SystemExit("ERROR: archive missing required content: " + ", ".join(missing))
+    # Safe because every member was constrained above to regular files or
+    # directories beneath an allowlisted root, with no traversal components.
+    bundle.extractall(destination)
+PY
+shred -u -z "${PLAIN_ARCHIVE}"
 
 echo "[2/8] Restoring .env (master keys) ..."
 if [[ -f "${WORK}/secrets-stack.env" ]]; then
   if [[ -f .env ]]; then
-    echo "      .env already present — leaving it untouched (backup copy at ${WORK}/secrets-stack.env)."
+    if ! cmp -s .env "${WORK}/secrets-stack.env"; then
+      echo "ERROR: existing .env differs from the backup configuration." >&2
+      echo "       Refusing to mix database dumps with different encryption keys." >&2
+      echo "       Move the existing .env aside after reviewing it, then retry." >&2
+      exit 1
+    fi
+    echo "      Existing .env exactly matches the backup."
   else
     cp -a "${WORK}/secrets-stack.env" .env
     chmod 600 .env
@@ -112,13 +189,6 @@ ${DC} create passbolt
 # project prefix (which preserves hyphens, e.g. selfhosted-secrets-stack_...).
 # Anchor to THIS compose project's prefix so we never match another project's
 # same-suffixed volume on a shared host.
-# Precedence mirrors docker compose itself: process env > .env > directory
-# name; then normalize exactly the way compose-go does (lowercase, REMOVE
-# chars outside [a-z0-9_-], trim leading non-alphanumerics).
-PROJECT="${COMPOSE_PROJECT_NAME:-$(get_env COMPOSE_PROJECT_NAME)}"
-[[ -n "${PROJECT}" ]] || PROJECT="$(basename "${PROJECT_DIR}")"
-PROJECT="$(printf '%s' "${PROJECT}" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9_-]//g' -e 's/^[^a-z0-9]*//')"
-[[ -n "${PROJECT}" ]] || { echo "ERROR: could not derive compose project name." >&2; exit 1; }
 detect_volume() {
   local suffix="$1"
   docker volume ls --format '{{.Name}}' | grep -E "^${PROJECT}_${suffix}\$" | head -n1
