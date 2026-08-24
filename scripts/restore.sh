@@ -110,6 +110,10 @@ with tarfile.open(archive, "r:gz") as bundle:
     members = bundle.getmembers()
     for member in members:
         name = member.name.removeprefix("./").rstrip("/")
+        # backup.sh packs with `tar -C stage .`, which always emits a root
+        # "./" directory member — allow exactly that one, nothing similar.
+        if member.isdir() and name in ("", "."):
+            continue
         parts = name.split("/") if name else []
         if (not parts or os.path.isabs(member.name) or ".." in parts
                 or "\\" in member.name or parts[0] not in allowed_roots):
