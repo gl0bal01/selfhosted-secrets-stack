@@ -111,7 +111,13 @@ services:
   # because APP_FULL_BASE_URL is https. Public registration disabled.
   # ---------------------------------------------------------------------------
   passbolt:
-    image: passbolt/passbolt:5.13.0-1-ce@sha256:af3a620902a098cfd7d6eda987c6ba835422ed2f1c14f92174282255871fa44d
+    # Built from passbolt/Dockerfile: the digest-pinned upstream image plus
+    # build-time apt security upgrades (see the CVE gate policy).
+    build:
+      context: ./passbolt
+      args:
+        PASSBOLT_VERSION: "5.15.0-1-ce"
+    image: secrets-stack/passbolt:5.15.0-1-ce
     container_name: passbolt
     restart: unless-stopped
     security_opt:
@@ -216,7 +222,7 @@ services:
   # Infisical application. Listens on :8080; runs DB migrations on startup.
   # ---------------------------------------------------------------------------
   infisical:
-    image: infisical/infisical:v0.161.12@sha256:7ca5f0a7b96c271488df6afc83d1111212e64d02e80cd227e14ad7460ea50ed2
+    image: infisical/infisical:v0.162.24@sha256:f9d8c13d3e0ecb3f4392631fb41b8a483518318c4c91442ab72ced4e98210b2d
     container_name: infisical
     restart: unless-stopped
     security_opt:

@@ -221,6 +221,13 @@ HIGH/CRITICAL vulnerability, with two documented, deliberate exceptions:
 Everything else — OS packages, the custom Caddy build, Redis, Passbolt — is
 hard-gated: a fixable HIGH/CRITICAL fails CI and blocks deploy.
 
+When an upstream tag we pin lags behind distro security fixes (the tag is
+digest-pinned, so it cannot silently pick them up), we patch **at build time**
+instead of un-pinning: `caddy/Dockerfile` overrides vulnerable Go modules in
+the xcaddy build, and `passbolt/Dockerfile` apt-upgrades the digest-pinned
+upstream image. Rebuilds (CI, `make build`) always pick up the latest patched
+packages; drop the module overrides when upstream Caddy ships fixed deps.
+
 ---
 
 ## Operational hygiene

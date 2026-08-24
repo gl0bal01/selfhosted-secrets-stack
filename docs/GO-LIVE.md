@@ -88,7 +88,7 @@ key; lose it and every stored secret is unrecoverable.
 ## Phase 3 — Build + launch
 
 ```bash
-docker compose build          # compiles Caddy with your DNS provider module
+docker compose build          # compiles Caddy (+DNS plugin) and the patched Passbolt image
 docker compose up -d
 docker compose ps             # watch until all services are (healthy)
 docker compose logs -f caddy  # watch ACME cert issuance

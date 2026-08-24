@@ -140,7 +140,7 @@ during a real restore). The disaster‑recovery drill in
 | Component   | Image                            |
 | ----------- | -------------------------------- |
 | Caddy       | `caddy:2.11.4` (+ DNS plugin)    |
-| Passbolt CE | `passbolt/passbolt:5.13.0-1-ce`  |
+| Passbolt CE | `passbolt/passbolt:5.15.0-1-ce` (custom build: digest-pinned upstream + apt security upgrades) |
 | MariaDB     | `mariadb:11.8.8` (LTS)           |
 | Infisical   | `infisical/infisical:v0.161.9`   |
 | PostgreSQL  | `postgres:16.14-alpine`          |

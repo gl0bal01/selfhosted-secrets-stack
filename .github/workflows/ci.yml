@@ -9,6 +9,9 @@ on:
 
 permissions:
   contents: read
+  # gitleaks-action lists PR commits via the API on pull_request events;
+  # without this it fails with "Resource not accessible by integration".
+  pull-requests: read
 
 jobs:
   shellcheck:
@@ -29,12 +32,15 @@ jobs:
 
   hadolint:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        dockerfile: [caddy/Dockerfile, passbolt/Dockerfile]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Lint caddy/Dockerfile
+      - name: Lint ${{ matrix.dockerfile }}
         uses: hadolint/hadolint-action@54c9adbab1582c2ef04b2016b760714a4bfde3cf # v3.1.0
         with:
-          dockerfile: caddy/Dockerfile
+          dockerfile: ${{ matrix.dockerfile }}
 
   yamllint:
     runs-on: ubuntu-latest

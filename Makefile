@@ -61,7 +61,7 @@ harden: ## Apply ufw + fail2ban + SSH hardening (sudo, interactive)
 
 # --- Phase 3: build + launch -------------------------------------------------
 .PHONY: build
-build: ## Build the custom Caddy image (DNS-01 plugin)
+build: ## Build the custom images (Caddy DNS-01 plugin, patched Passbolt)
 	$(COMPOSE) build
 
 .PHONY: up

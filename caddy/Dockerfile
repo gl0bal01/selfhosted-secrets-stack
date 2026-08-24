@@ -29,9 +29,35 @@ ARG DNS_PROVIDER=github.com/caddy-dns/cloudflare
 # Base images are pinned by digest (M2). The digests below correspond to the
 # CADDY_VERSION tag above; keep them in sync when bumping (Dependabot does this).
 # A digest is authoritative — it overrides the tag if the two ever disagree.
-FROM caddy:${CADDY_VERSION}-builder-alpine@sha256:b6a94e74b72261bd536b35acdd22f3577d4e466a9550f2c8d6c8ed6413085d72 AS builder
+FROM caddy:${CADDY_VERSION}-builder-alpine@sha256:7bac9be4072f7c4db2ccc7350750e0705004bf02da2ac7d96b1469ca4f28bb7c AS builder
+ARG CADDY_VERSION
 ARG DNS_PROVIDER
-RUN xcaddy build --with "${DNS_PROVIDER}"
+# Build Caddy with the DNS plugin, pinning dependency modules that the Caddy
+# release pins at CVE-vulnerable versions (trivy flags them inside the binary).
+# This generates xcaddy's plugin skeleton ourselves and uses `go get` requires
+# (MVS picks the max version) — xcaddy's `--with` replace mechanism breaks on
+# golang.org/x/* downgrades ("cannot find module providing package").
+# Bump/drop the pinned modules when upstream Caddy ships a release with fixed
+# deps. (hadolint DL3062 ignored: versions are pinned — the plugin tracks
+# @latest by design, mirroring xcaddy.)
+# hadolint ignore=DL3062
+RUN set -eux; \
+    printf 'package main\n\nimport (\n\tcaddycmd "github.com/caddyserver/caddy/v2/cmd"\n\n\t_ "%s"\n\t_ "github.com/caddyserver/caddy/v2/modules/standard"\n)\n\nfunc main() { caddycmd.Main() }\n' \
+      "${DNS_PROVIDER}" > main.go; \
+    go mod init caddy-custom-build; \
+    go get \
+      "github.com/caddyserver/caddy/v2@v${CADDY_VERSION}" \
+      "${DNS_PROVIDER}@latest" \
+      golang.org/x/net@v0.58.0 \
+      golang.org/x/text@v0.41.0 \
+      google.golang.org/grpc@v1.83.1; \
+    go mod tidy; \
+    go build -trimpath -ldflags "-s -w -X github.com/caddyserver/caddy/v2/customVersion=${CADDY_VERSION}-custom" -o /out/caddy .
 
 FROM caddy:${CADDY_VERSION}-alpine@sha256:5f5c8640aae01df9654968d946d8f1a56c497f1dd5c5cda4cf95ab7c14d58648
-COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+# Pull patched alpine packages (c-ares, curl/libcurl, ...). The base tag is
+# digest-pinned, so it lags behind alpine security fixes between upstream
+# re-pushes; upgrading at build time keeps the CVE gate green without
+# un-pinning the base.
+RUN apk upgrade --no-cache
+COPY --from=builder /out/caddy /usr/bin/caddy
