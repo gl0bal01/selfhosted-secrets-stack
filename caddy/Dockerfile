@@ -23,13 +23,13 @@
 # Caddy version below pins both Caddy and its build toolchain together.
 # =============================================================================
 
-ARG CADDY_VERSION=2.11.4
+ARG CADDY_VERSION=2.11.9
 ARG DNS_PROVIDER=github.com/caddy-dns/cloudflare
 
 # Base images are pinned by digest (M2). The digests below correspond to the
 # CADDY_VERSION tag above; keep them in sync when bumping (Dependabot does this).
 # A digest is authoritative — it overrides the tag if the two ever disagree.
-FROM caddy:${CADDY_VERSION}-builder-alpine@sha256:7bac9be4072f7c4db2ccc7350750e0705004bf02da2ac7d96b1469ca4f28bb7c AS builder
+FROM caddy:${CADDY_VERSION}-builder-alpine@sha256:9b3b78b3c3217d80a9c3b1ed0bef225f88a08b13b6ab49d2acb9c25236ce2d8b AS builder
 ARG CADDY_VERSION
 ARG DNS_PROVIDER
 # Build Caddy with the DNS plugin, pinning dependency modules that the Caddy
@@ -48,13 +48,15 @@ RUN set -eux; \
     go get \
       "github.com/caddyserver/caddy/v2@v${CADDY_VERSION}" \
       "${DNS_PROVIDER}@latest" \
-      golang.org/x/net@v0.58.0 \
-      golang.org/x/text@v0.41.0 \
-      google.golang.org/grpc@v1.83.1; \
+      github.com/go-jose/go-jose/v4@v4.1.9 \
+      github.com/klauspost/compress@v1.21.0 \
+      golang.org/x/net@v0.65.0 \
+      golang.org/x/text@v0.45.0 \
+      google.golang.org/grpc@v1.86.0; \
     go mod tidy; \
     go build -trimpath -ldflags "-s -w -X github.com/caddyserver/caddy/v2/customVersion=${CADDY_VERSION}-custom" -o /out/caddy .
 
-FROM caddy:${CADDY_VERSION}-alpine@sha256:5f5c8640aae01df9654968d946d8f1a56c497f1dd5c5cda4cf95ab7c14d58648
+FROM caddy:${CADDY_VERSION}-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 # Pull patched alpine packages (c-ares, curl/libcurl, ...). The base tag is
 # digest-pinned, so it lags behind alpine security fixes between upstream
 # re-pushes; upgrading at build time keeps the CVE gate green without

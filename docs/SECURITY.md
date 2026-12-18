@@ -224,8 +224,9 @@ hard-gated: a fixable HIGH/CRITICAL fails CI and blocks deploy.
 When an upstream tag we pin lags behind distro security fixes (the tag is
 digest-pinned, so it cannot silently pick them up), we patch **at build time**
 instead of un-pinning: `caddy/Dockerfile` overrides vulnerable Go modules in
-the xcaddy build, and `passbolt/Dockerfile` apt-upgrades the digest-pinned
-upstream image. Rebuilds (CI, `make build`) always pick up the latest patched
+the xcaddy build, and `passbolt/`, `mariadb/`, `postgres/` and `redis/`
+Dockerfiles apt/apk-upgrade the digest-pinned upstream image (holding the
+application's own packages so its version never moves). Rebuilds (CI, `make build`) always pick up the latest patched
 packages; drop the module overrides when upstream Caddy ships fixed deps.
 
 ---

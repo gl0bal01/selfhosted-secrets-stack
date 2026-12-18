@@ -139,12 +139,12 @@ during a real restore). The disaster‑recovery drill in
 
 | Component   | Image                            |
 | ----------- | -------------------------------- |
-| Caddy       | `caddy:2.11.4` (+ DNS plugin)    |
+| Caddy       | `caddy:2.11.9` (+ DNS plugin)    |
 | Passbolt CE | `passbolt/passbolt:5.15.0-1-ce` (custom build: digest-pinned upstream + apt security upgrades) |
-| MariaDB     | `mariadb:11.8.8` (LTS)           |
-| Infisical   | `infisical/infisical:v0.161.9`   |
-| PostgreSQL  | `postgres:16.14-alpine`          |
-| Redis       | `redis:8.8.0-alpine`             |
+| MariaDB     | `mariadb:11.8.10` (LTS; custom build: digest-pinned upstream + apt security upgrades) |
+| Infisical   | `infisical/infisical:v0.162.24`  |
+| PostgreSQL  | `postgres:16.16-alpine` (custom build: digest-pinned upstream + apk security upgrades) |
+| Redis       | `redis:8.12.2-alpine` (custom build: digest-pinned upstream + apk security upgrades) |
 
 Images are pinned by tag **and** content digest (`tag@sha256:…`), so an upstream
 re-push can't silently change what runs; GitHub Actions are pinned by commit SHA

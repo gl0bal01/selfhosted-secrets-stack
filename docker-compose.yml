@@ -27,9 +27,9 @@ services:
       context: ./caddy
       args:
         # Keep in sync with caddy/Dockerfile defaults.
-        CADDY_VERSION: "2.11.4"
+        CADDY_VERSION: "2.11.9"
         DNS_PROVIDER: "${CADDY_DNS_PROVIDER:-github.com/caddy-dns/cloudflare}"
-    image: secrets-stack/caddy:2.11.4-custom
+    image: secrets-stack/caddy:2.11.9-custom
     container_name: caddy
     restart: unless-stopped
     # Hardening: drop all caps, re-add only NET_BIND_SERVICE for ports 80/443.
@@ -81,7 +81,10 @@ services:
   # Passbolt database (MariaDB LTS).
   # ---------------------------------------------------------------------------
   passbolt-db:
-    image: mariadb:11.8.8@sha256:efb4959ef2c835cd735dbc388eb9ad6aab0c78dd64febcd51bc17481111890c4
+    # Built from ./mariadb/Dockerfile: digest-pinned upstream + build-time security upgrades.
+    build:
+      context: ./mariadb
+    image: secrets-stack/mariadb:11.8.10
     container_name: passbolt-db
     restart: unless-stopped
     # See the note on cap_drop/read_only below: omitted on stateful
@@ -163,7 +166,10 @@ services:
   # Infisical database (PostgreSQL).
   # ---------------------------------------------------------------------------
   infisical-db:
-    image: postgres:16.14-alpine@sha256:e013e867e712fec275706a6c51c966f0bb0c93cfa8f51000f85a15f9865a28cb
+    # Built from ./postgres/Dockerfile: digest-pinned upstream + build-time security upgrades.
+    build:
+      context: ./postgres
+    image: secrets-stack/postgres:16.16-alpine
     container_name: infisical-db
     restart: unless-stopped
     security_opt:
@@ -189,7 +195,10 @@ services:
   # Infisical Redis (queue / cache).
   # ---------------------------------------------------------------------------
   infisical-redis:
-    image: redis:8.8.0-alpine@sha256:9d317178eceac8454a2284a9e6df2466b93c745529947f0cd42a0fa9609d7005
+    # Built from ./redis/Dockerfile: digest-pinned upstream + build-time security upgrades.
+    build:
+      context: ./redis
+    image: secrets-stack/redis:8.12.2-alpine
     container_name: infisical-redis
     restart: unless-stopped
     security_opt:
