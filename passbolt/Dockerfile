@@ -16,6 +16,10 @@ ARG PASSBOLT_VERSION=5.15.0-1-ce
 
 FROM passbolt/passbolt:${PASSBOLT_VERSION}@sha256:c6bcb02b342759e8f5479bf052d07e7387a28cbfb73b3e7625df0350f244d0fc
 
+# passbolt-ce-server is held: upgrading it here would silently move Passbolt off the
+# pinned PASSBOLT_VERSION, and its postinst fails in a build (policy-rc.d denies the
+# service restart), which broke every image-scan run once a newer CE was published.
 # hadolint ignore=DL3005
-RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+RUN apt-mark hold passbolt-ce-server \
+      && apt-get update && apt-get upgrade -y --no-install-recommends \
       && rm -rf /var/lib/apt/lists/*
