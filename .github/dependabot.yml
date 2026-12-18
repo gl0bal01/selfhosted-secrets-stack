@@ -4,7 +4,9 @@ version: 2
 # pinned-but-current. Weekly PRs so CVE-relevant bumps surface without noise.
 updates:
   # docker-compose.yml service image tags (mariadb, postgres, redis, etc.).
-  - package-ecosystem: "docker"
+  # The "docker" ecosystem only reads Dockerfiles: compose files need "docker-compose",
+  # which is why these tags sat unbumped (and red on image-scan) from August on.
+  - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:
       interval: "weekly"
@@ -13,6 +15,34 @@ updates:
   # caddy/Dockerfile base image (caddy:*-builder + caddy:*-alpine).
   - package-ecosystem: "docker"
     directory: "/caddy"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # passbolt/Dockerfile base image (passbolt/passbolt:*-ce, digest-pinned).
+  - package-ecosystem: "docker"
+    directory: "/passbolt"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # mariadb/Dockerfile base image (digest-pinned, patched at build time).
+  - package-ecosystem: "docker"
+    directory: "/mariadb"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # postgres/Dockerfile base image (digest-pinned, patched at build time).
+  - package-ecosystem: "docker"
+    directory: "/postgres"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # redis/Dockerfile base image (digest-pinned, patched at build time).
+  - package-ecosystem: "docker"
+    directory: "/redis"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
