@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  issues: write # scheduled runs report new CVEs as an issue instead of a red run
 
 jobs:
   trivy:
@@ -21,5 +22,21 @@ jobs:
       - name: Build custom images (caddy, passbolt)
         run: docker compose build
 
+      # Push/PR: hard gate. Schedule: newly disclosed CVEs land without any code change,
+      # so the weekly run files (or updates) one issue rather than going red every Monday.
       - name: Scan all stack images (fail on unfixed HIGH/CRITICAL)
+        id: scan
+        continue-on-error: ${{ github.event_name == 'schedule' }}
         run: SEVERITY=HIGH,CRITICAL ./scripts/scan.sh
+
+      - name: Report scheduled scan findings as an issue
+        if: github.event_name == 'schedule' && steps.scan.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="image-scan: unfixed HIGH/CRITICAL CVEs"
+          body="The weekly scan found fixable HIGH/CRITICAL vulnerabilities: ${RUN_URL}"
+          n=$(gh issue list --state open --search "in:title \"${title}\"" --json number -q '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"
+          else gh issue create --title "$title" --body "$body"; fi
