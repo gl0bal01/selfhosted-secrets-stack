@@ -11,6 +11,10 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    # Images built here (caddy, passbolt, mariadb, postgres, redis) exist on no registry:
+    # their bases are tracked by the per-Dockerfile entries below.
+    ignore:
+      - dependency-name: "secrets-stack/*"
 
   # caddy/Dockerfile base image (caddy:*-builder + caddy:*-alpine).
   - package-ecosystem: "docker"
